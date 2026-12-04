@@ -179,6 +179,11 @@
           <div class="grid g2">
             <div><label>สถานะ</label><select id="f-status"></select></div>
             <div><label>ส่วนลด (บาท)</label><input type="number" id="f-discount" min="0" value="0"></div>
+            <div style="grid-column:1/-1"><label>ค่าจัดส่ง</label>
+              <div style="display:flex;gap:8px">
+                <select id="f-shiptype" style="flex:1"><option value="">ไม่มี (รับเอง)</option><option value="fee">คิดค่าส่ง</option><option value="free">ส่งฟรี</option></select>
+                <input type="number" id="f-shipping" min="0" value="0" placeholder="ค่าส่ง (บาท)" style="flex:1;display:none">
+              </div></div>
             <div><label>การชำระเงิน</label><select id="f-paid"><option value="0">ยังไม่จ่าย</option><option value="1">จ่ายแล้ว</option></select></div>
             <div><label>ช่องทาง</label><select id="f-paymethod"><option>โอน</option><option>เงินสด</option><option>อื่น ๆ</option></select></div>
           </div>
@@ -187,6 +192,7 @@
         <div class="totals">
           <div><span>รวม</span><span id="t-sub">0</span></div>
           <div><span>ส่วนลด</span><span id="t-disc">0</span></div>
+          <div id="t-shiprow" style="display:none"><span>ค่าจัดส่ง</span><span id="t-ship">0</span></div>
           <div class="big"><span>ยอดสุทธิ</span><span id="t-total">0</span></div>
           <button class="btn pri" id="saveOrder" style="width:100%;margin-top:12px;font-size:18px">บันทึกและออกบิล</button>
         </div>
@@ -389,6 +395,9 @@ function normOrder(o) {
   if (!items) { try { items = JSON.parse(o.itemsJson || '[]'); } catch (e) { items = []; } }
   return {...o, items, paid: o.paid === true || o.paid === 'จ่ายแล้ว',
     subtotal: Number(o.subtotal) || 0, discount: Number(o.discount) || 0, total: Number(o.total) || 0,
+    // บิลที่บันทึกตอนหลังบ้านยังไม่มีคอลัมน์ค่าส่ง: คิดย้อนจาก ยอดสุทธิ - (รวม - ส่วนลด)
+    shipping: Number(o.shipping) || Math.max(0, (Number(o.total) || 0) - ((Number(o.subtotal) || 0) - (Number(o.discount) || 0))),
+    shipType: o.shipType || ((Number(o.shipping) || (Number(o.total) || 0) - ((Number(o.subtotal) || 0) - (Number(o.discount) || 0))) > 0 ? 'fee' : ''),
     date: String(o.date || ''), deliveryDate: String(o.deliveryDate || ''), status: o.status || 'รอทำ'};
 }
 function toSheetOrder(o) {
@@ -435,6 +444,7 @@ function resetForm() {
   $('#f-customer').value = ''; $('#f-phone').value = ''; $('#f-address').value = ''; $('#f-taxid').value = '';
   $('#f-date').value = today(); $('#f-delivery').value = today();
   $('#f-status').value = 'รอทำ'; $('#f-discount').value = 0;
+  $('#f-shiptype').value = ''; $('#f-shipping').value = 0;
   $('#f-paid').value = '0'; $('#f-paymethod').value = 'โอน'; $('#f-note').value = '';
   $('#formTitle').textContent = 'ออร์เดอร์ใหม่'; $('#cancelEdit').style.display = 'none';
   $('#saveOrder').textContent = 'บันทึกและออกบิล';
@@ -456,11 +466,17 @@ $('#addCustom').onclick = () => { cart.push({pid: '', name: '', price: 0, unit: 
 function calc() {
   const subtotal = cart.reduce((s, c) => s + c.qty * c.price, 0);
   const discount = Math.max(0, Number($('#f-discount').value) || 0);
-  return {subtotal, discount, total: Math.max(0, subtotal - discount)};
+  const shipType = $('#f-shiptype').value;
+  const shipping = shipType === 'fee' ? Math.max(0, Number($('#f-shipping').value) || 0) : 0;
+  return {subtotal, discount, shipType, shipping, total: Math.max(0, subtotal - discount) + shipping};
 }
 function renderTotals() {
   const t = calc();
-  $('#t-sub').textContent = money(t.subtotal); $('#t-disc').textContent = '-' + money(t.discount); $('#t-total').textContent = money(t.total) + ' บาท';
+  $('#t-sub').textContent = money(t.subtotal); $('#t-disc').textContent = '-' + money(t.discount);
+  $('#f-shipping').style.display = t.shipType === 'fee' ? '' : 'none';
+  $('#t-shiprow').style.display = t.shipType ? '' : 'none';
+  $('#t-ship').textContent = t.shipType === 'free' ? 'ส่งฟรี' : money(t.shipping);
+  $('#t-total').textContent = money(t.total) + ' บาท';
 }
 function renderCart() {
   $('#cart').innerHTML = cart.length ? cart.map((c, i) => `<tr>
@@ -482,7 +498,8 @@ function renderCart() {
   });
   renderTotals();
 }
-$('#f-discount').oninput = renderTotals;
+$('#f-discount').oninput = $('#f-shipping').oninput = renderTotals;
+$('#f-shiptype').onchange = () => { renderTotals(); if ($('#f-shiptype').value === 'fee') $('#f-shipping').focus(); };
 
 $('#saveOrder').onclick = async () => {
   const items = cart.filter(c => c.name.trim() && c.qty > 0).map(c => ({name: c.name.trim(), qty: c.qty, price: c.price, unit: c.unit}));
@@ -492,7 +509,7 @@ $('#saveOrder').onclick = async () => {
   const o = {id: editingId || '', date: $('#f-date').value || today(), customer: $('#f-customer').value.trim(), phone: $('#f-phone').value.trim(),
     customerAddress: $('#f-address').value.trim(), customerTaxId: $('#f-taxid').value.trim(),
     deliveryDate: $('#f-delivery').value, status: $('#f-status').value, paid: $('#f-paid').value === '1', payMethod: $('#f-paymethod').value,
-    subtotal: t.subtotal, discount: t.discount, total: t.total, note: $('#f-note').value.trim(), items};
+    subtotal: t.subtotal, discount: t.discount, shipType: t.shipType, shipping: t.shipping, total: t.total, note: $('#f-note').value.trim(), items};
   const btn = $('#saveOrder'); btn.disabled = true; btn.textContent = 'กำลังบันทึก…';
   try {
     const saved = normOrder(await api('saveOrder', toSheetOrder(o)));
@@ -529,6 +546,7 @@ function editOrder(id) {
   $('#f-address').value = o.customerAddress || ''; $('#f-taxid').value = o.customerTaxId || '';
   $('#f-date').value = o.date; $('#f-delivery').value = o.deliveryDate;
   $('#f-status').value = o.status; $('#f-discount').value = o.discount;
+  $('#f-shiptype').value = o.shipType || ''; $('#f-shipping').value = o.shipping || 0;
   $('#f-paid').value = o.paid ? '1' : '0'; $('#f-paymethod').value = o.payMethod || 'โอน'; $('#f-note').value = o.note || '';
   $('#formTitle').textContent = 'แก้ไขออร์เดอร์ ' + o.id; $('#cancelEdit').style.display = '';
   $('#saveOrder').textContent = 'บันทึกการแก้ไข';
@@ -673,6 +691,7 @@ function fullBill(o) {
       <table class="tot2">
         <tr><td>รวมเงิน</td><td class="n">${money2(o.subtotal)}</td></tr>
         <tr><td>ส่วนลด</td><td class="n">${money2(o.discount)}</td></tr>
+        ${o.shipType ? `<tr><td>ค่าจัดส่ง</td><td class="n">${o.shipType === 'free' ? 'ส่งฟรี' : money2(o.shipping)}</td></tr>` : ''}
         <tr class="grand"><td>รวมทั้งสิ้น</td><td class="n">${money2(o.total)} บาท</td></tr>
       </table>
     </div>
@@ -702,6 +721,7 @@ function slipBill(o) {
     <table>
       <tr><td>รวม</td><td style="text-align:right">${money(o.subtotal)}</td></tr>
       ${o.discount ? `<tr><td>ส่วนลด</td><td style="text-align:right">-${money(o.discount)}</td></tr>` : ''}
+      ${o.shipType ? `<tr><td>ค่าจัดส่ง</td><td style="text-align:right">${o.shipType === 'free' ? 'ส่งฟรี' : money(o.shipping)}</td></tr>` : ''}
       <tr class="tot"><td>ยอดสุทธิ</td><td style="text-align:right">${money(o.total)} บาท</td></tr>
       <tr><td>สถานะ</td><td style="text-align:right">${o.paid ? 'ชำระแล้ว (' + esc(o.payMethod || '') + ')' : 'ยังไม่ชำระ'}</td></tr>
     </table>

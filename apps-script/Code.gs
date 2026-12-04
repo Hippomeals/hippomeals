@@ -9,14 +9,14 @@ const SHEETS = {
   Products: ['id', 'name', 'price', 'unit', 'category', 'active'],
   Orders: ['id', 'date', 'customer', 'phone', 'deliveryDate', 'status', 'paid', 'payMethod',
            'subtotal', 'discount', 'total', 'note', 'itemsText', 'itemsJson', 'updatedAt',
-           'customerAddress', 'customerTaxId'],
+           'customerAddress', 'customerTaxId', 'shipping', 'shipType'],
   Settings: ['key', 'value']
 };
 // คอลัมน์ที่ต้องเก็บเป็นข้อความ (กันเลข 0 หน้าเบอร์โทรหาย และกันวันที่ถูกแปลง)
 const TEXT_COLS = {
   Products: ['id', 'name', 'unit', 'category'],
   Orders: ['id', 'date', 'customer', 'phone', 'deliveryDate', 'status', 'paid', 'payMethod',
-           'note', 'itemsText', 'itemsJson', 'updatedAt', 'customerAddress', 'customerTaxId'],
+           'note', 'itemsText', 'itemsJson', 'updatedAt', 'customerAddress', 'customerTaxId', 'shipType'],
   Settings: ['key', 'value']
 };
 
