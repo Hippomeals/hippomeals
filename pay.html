@@ -69,6 +69,11 @@
     <div class="card" id="slipCard">
       <h2>2. แนบสลิปการโอน</h2>
       <div id="slipMsg"></div>
+      <div id="slipShow" class="center" style="display:none;margin-bottom:12px">
+        <div class="muted" style="margin-bottom:6px">สลิปที่ส่งให้ร้านแล้ว</div>
+        <img id="slipImg" alt="สลิปที่ส่งแล้ว" style="max-width:100%;max-height:420px;border-radius:10px;border:1px solid var(--line)">
+        <div id="slipFile" class="muted"></div>
+      </div>
       <input type="file" id="file" accept="image/*,application/pdf" style="display:none">
       <button class="btn ghost" id="pick">📎 เลือกรูปสลิป</button>
       <img id="preview" alt="">
@@ -155,7 +160,13 @@ function render() {
   if (b.paid) $('#slipMsg').innerHTML = '<div class="msg ok">ร้านได้รับเงินเรียบร้อยแล้ว ขอบคุณค่ะ 🙏</div>';
   else if (b.slipAt) $('#slipMsg').innerHTML = `<div class="msg info">ร้านได้รับสลิปแล้ว (${esc(b.slipAt)}) กำลังตรวจสอบค่ะ<br><span class="muted">ถ้าส่งผิดรูป เลือกรูปใหม่แล้วส่งอีกครั้งได้</span></div>`;
   else $('#slipMsg').innerHTML = '';
+  const sl = b.slip;
+  $('#slipShow').style.display = sl ? 'block' : 'none';
+  $('#slipImg').style.display = sl && sl.data ? '' : 'none';
+  if (sl && sl.data) $('#slipImg').src = sl.data;
+  $('#slipFile').textContent = sl && !sl.data ? '📄 ส่งไฟล์สลิปแล้ว' + (sl.mime === 'application/pdf' ? ' (PDF)' : '') : '';
   $('#pick').style.display = $('#send').style.display = b.paid ? 'none' : '';
+  $('#pick').textContent = b.slipAt && !b.paid ? '📎 ส่งสลิปใหม่ (ถ้าส่งผิด)' : '📎 เลือกรูปสลิป';
 }
 
 /* ---------- เลือกและส่งสลิป ---------- */
@@ -201,7 +212,6 @@ $('#send').onclick = async () => {
   try {
     bill = await api('pubUploadSlip', {mime: upload.mime, b64: upload.b64});
     upload = null; $('#file').value = ''; $('#preview').style.display = 'none'; $('#pdfName').style.display = 'none';
-    $('#pick').textContent = '📎 เลือกรูปสลิป';
     render();
     window.scrollTo({top: $('#slipCard').offsetTop - 10, behavior: 'smooth'});
   } catch (e) { alert('ส่งไม่สำเร็จ: ' + e.message); btn.disabled = false; }

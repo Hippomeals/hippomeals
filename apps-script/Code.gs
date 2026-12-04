@@ -123,10 +123,25 @@ function publicBill_(o) {
     id: o.id, date: o.date, deliveryDate: o.deliveryDate, customer: o.customer, status: o.status,
     items: items.map(i => ({ name: i.name, qty: i.qty, price: i.price, unit: i.unit })),
     subtotal: o.subtotal, discount: o.discount, shipping: o.shipping, shipType: o.shipType, total: o.total,
-    paid: o.paid === true || o.paid === 'จ่ายแล้ว', slipAt: o.slipAt || '',
+    paid: o.paid === true || o.paid === 'จ่ายแล้ว', slipAt: o.slipAt || '', slip: slipPreview_(o.slipUrl),
     shop: { shopName: st.shopName || 'Hippomeals', shopPhone: st.shopPhone || '', shopLine: st.shopLine || '',
             bank: st.bank || '', promptpay: st.promptpay || '' }
   };
+}
+
+/** ส่งรูปสลิปกลับไปโชว์ในหน้าลูกค้า (ไฟล์ใน Drive ยังเป็นส่วนตัว) */
+function slipPreview_(url) {
+  const m = String(url || '').match(/[-\w]{25,}/);
+  if (!m) return null;
+  try {
+    const blob = DriveApp.getFileById(m[0]).getBlob();
+    const mime = blob.getContentType();
+    if (mime.indexOf('image/') !== 0) return { mime: mime };
+    if (blob.getBytes().length > 4 * 1024 * 1024) return { mime: mime };
+    return { mime: mime, data: 'data:' + mime + ';base64,' + Utilities.base64Encode(blob.getBytes()) };
+  } catch (e) {
+    return null;
+  }
 }
 
 function slipFolder_() {
