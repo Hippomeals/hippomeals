@@ -39,6 +39,8 @@
   .btn.pri:hover{background:var(--brand-d)}
   .btn.sm{padding:5px 10px;font-size:14px}
   .btn.danger{color:var(--bad)}
+  .btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+  .btn.ok:hover{filter:brightness(.92)}
   .btn:disabled{opacity:.5;cursor:default}
   .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .sp{flex:1}
@@ -308,6 +310,7 @@
     </div>
     <div id="receiptArea"></div>
     <div class="row" style="margin-top:12px;justify-content:center">
+      <button class="btn ok" id="b-pay">💰 รับเงินแล้ว</button>
       <button class="btn pri" id="b-link">📋 Copy ลิงก์ให้ลูกค้าโอน</button>
       <button class="btn pri" id="b-image">📷 บันทึกรูป</button>
       <button class="btn" id="b-print">🖨️ พิมพ์</button>
@@ -586,14 +589,16 @@ function renderOrders() {
       <div class="items">${esc(o.items.map(i => i.name + ' ×' + i.qty).join(', '))}${o.note ? ' — ' + esc(o.note) : ''}</div>
       <div class="row">
         <select data-st="${esc(o.id)}" style="width:auto">${STATUSES.map(s => `<option ${s === o.status ? 'selected' : ''}>${s}</option>`).join('')}</select>
-        <button class="btn sm" data-pay="${esc(o.id)}">${o.paid ? 'ทำเป็นยังไม่จ่าย' : '✓ รับเงินแล้ว'}</button>
+        ${o.paid ? `<button class="btn sm" data-unpay="${esc(o.id)}">ยกเลิกรับเงิน</button>`
+                 : `<button class="btn sm ok" data-pay="${esc(o.id)}">💰 รับเงินแล้ว</button>`}
         <span class="sp"></span>
         <button class="btn sm" data-bill="${esc(o.id)}">🧾 บิล</button>
         <button class="btn sm" data-edit="${esc(o.id)}">แก้ไข</button>
         <button class="btn sm danger" data-delo="${esc(o.id)}">ลบ</button>
       </div></div>`).join('') : '<div class="card empty">ไม่พบออร์เดอร์</div>';
   $$('#olist [data-st]').forEach(s => s.onchange = () => quickUpdate(s.dataset.st, {status: s.value}));
-  $$('#olist [data-pay]').forEach(b => b.onclick = () => { const o = S.orders.find(x => x.id === b.dataset.pay); quickUpdate(o.id, {paid: !o.paid}); });
+  $$('#olist [data-pay]').forEach(b => b.onclick = () => markPaid(b.dataset.pay, true));
+  $$('#olist [data-unpay]').forEach(b => b.onclick = () => markPaid(b.dataset.unpay, false));
   $$('#olist [data-bill]').forEach(b => b.onclick = () => showBill(S.orders.find(x => x.id === b.dataset.bill)));
   $$('#olist [data-edit]').forEach(b => b.onclick = () => editOrder(b.dataset.edit));
   $$('#olist [data-delo]').forEach(b => b.onclick = async () => {
@@ -601,6 +606,13 @@ function renderOrders() {
     try { await api('deleteOrder', {id: b.dataset.delo}); S.orders = S.orders.filter(o => o.id !== b.dataset.delo); renderOrders(); renderReport(); toast('ลบแล้ว'); }
     catch (e) { toast('ลบไม่สำเร็จ: ' + e.message); }
   });
+}
+// กดรับเงินได้เลยจากรายการออร์เดอร์หรือหน้าบิล ไม่ต้องเข้าหน้าแก้ไข
+async function markPaid(id, paid) {
+  const o = S.orders.find(x => x.id === id); if (!o) return;
+  if (!paid && !confirm('ยกเลิกสถานะรับเงินของบิล ' + id + ' ?')) return;
+  await quickUpdate(id, {paid, payMethod: o.payMethod || 'โอน'});
+  if ($('#billModal').classList.contains('on') && $('#billModal').dataset.id === id) showBill(S.orders.find(x => x.id === id));
 }
 async function quickUpdate(id, patch) {
   const i = S.orders.findIndex(x => x.id === id); if (i < 0) return;
@@ -650,6 +662,7 @@ function showBill(o, mode) {
   $$('[data-bm]').forEach(b => b.classList.toggle('pri', b.dataset.bm === billMode));
   $('#receiptArea').innerHTML = billMode === 'full' ? fullBill(o) : slipBill(o);
   $('#billModal').dataset.id = o.id;
+  $('#b-pay').style.display = o.paid ? 'none' : '';
   $('#billModal').classList.add('on');
   fitBill();
 }
@@ -738,6 +751,7 @@ function slipBill(o) {
 $$('[data-bm]').forEach(b => b.onclick = () => billOrder && showBill(billOrder, b.dataset.bm));
 $('#b-close').onclick = () => $('#billModal').classList.remove('on');
 $('#billModal').onclick = e => { if (e.target.id === 'billModal') $('#billModal').classList.remove('on'); };
+$('#b-pay').onclick = () => markPaid($('#billModal').dataset.id, true);
 $('#b-print').onclick = () => {
   // ชื่อไฟล์ PDF ตอน "บันทึกเป็น PDF" = เลขที่บิล (Chrome ใช้ document.title เป็นชื่อไฟล์)
   const oldTitle = document.title;
