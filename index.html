@@ -373,7 +373,8 @@ async function demoApi(action, d) {
     case 'deleteProduct': db.products = db.products.filter(p => p.id !== d.id); save(); return true;
     case 'saveOrder': {
       if (!d.id) {
-        const prefix = 'HM' + String(d.date || today()).replace(/-/g, '').slice(2) + '-';
+        const [yy, mm, dd] = String(d.date || today()).split('-');
+        const prefix = 'HM' + dd + mm + yy.slice(2) + '-';
         const max = db.orders.filter(o => o.id.startsWith(prefix)).reduce((m, o) => Math.max(m, parseInt(o.id.slice(prefix.length)) || 0), 0);
         d.id = prefix + String(max + 1).padStart(3, '0');
       }
@@ -529,7 +530,7 @@ $('#cancelEdit').onclick = resetForm;
 
 // ลูกค้าเก่า: พิมพ์ชื่อแล้วเติมเบอร์ ที่อยู่ เลขผู้เสียภาษี จากออร์เดอร์ล่าสุดให้อัตโนมัติ
 function lastCustomer(name) {
-  return S.orders.filter(o => o.customer === name).sort((a, b) => b.id.localeCompare(a.id))[0];
+  return S.orders.filter(o => o.customer === name).sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.id.localeCompare(a.id))[0];
 }
 function renderCustList() {
   $('#custList').innerHTML = [...new Set(S.orders.map(o => o.customer).filter(Boolean))].map(n => `<option value="${esc(n)}">`).join('');

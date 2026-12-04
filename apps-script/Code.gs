@@ -242,9 +242,9 @@ function remove_(name, id) {
 }
 
 function newOrderId_(date) {
-  // รูปแบบเลขบิล: HM ปีเดือนวัน(ค.ศ. 2 หลัก)-ลำดับ เช่น HM261204-001
-  const ymd = String(date || Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd')).replace(/-/g, '').slice(2);
-  const prefix = 'HM' + ymd + '-';
+  // รูปแบบเลขบิล: HM วันเดือนปี(ค.ศ. 2 หลัก)-ลำดับของวันนั้น เช่น 4 ธ.ค. 2026 บิลแรก = HM041226-001
+  const d = String(date || Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd')).split('-');
+  const prefix = 'HM' + d[2] + d[1] + d[0].slice(2) + '-';
   const sh = sheet_('Orders');
   const ids = sh.getRange(1, 1, Math.max(sh.getLastRow(), 1), 1).getValues().map(r => String(r[0]));
   let max = 0;
