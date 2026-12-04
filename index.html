@@ -171,7 +171,7 @@
     <div class="card">
       <h2>รายการในบิล</h2>
       <table>
-        <thead><tr><th>รายการ</th><th>จำนวน</th><th class="n">ราคา/หน่วย</th><th class="n">รวม</th><th></th></tr></thead>
+        <thead><tr><th>รายการ</th><th>จำนวน</th><th class="n">ราคา/หน่วย (บาท)</th><th class="n">รวม (บาท)</th><th></th></tr></thead>
         <tbody id="cart"></tbody>
       </table>
       <div class="grid g2" style="margin-top:14px;align-items:start">
@@ -223,7 +223,7 @@
       <div class="grid g4">
         <div><label>ชื่อสินค้า</label><input id="p-name"></div>
         <div><label>ราคา (บาท)</label><input type="number" id="p-price" min="0"></div>
-        <div><label>หน่วย</label><input id="p-unit" placeholder="ชิ้น / กล่อง / ปอนด์"></div>
+        <div><label>หน่วยขาย</label><input id="p-unit" placeholder="ชิ้น / กล่อง / ปอนด์"></div>
         <div><label>หมวด</label><input id="p-cat" placeholder="เช่น เค้ก แซนวิช" list="catList"><datalist id="catList"></datalist></div>
       </div>
       <div class="row" style="margin-top:12px">
@@ -233,7 +233,7 @@
     </div>
     <div class="card">
       <table>
-        <thead><tr><th>สินค้า</th><th>หมวด</th><th class="n">ราคา</th><th>หน่วย</th><th>ขายอยู่</th><th></th></tr></thead>
+        <thead><tr><th>สินค้า</th><th>หมวด</th><th class="n">ราคา (บาท)</th><th>หน่วยขาย</th><th>ขายอยู่</th><th></th></tr></thead>
         <tbody id="plist"></tbody>
       </table>
     </div>
@@ -665,7 +665,7 @@ function fullBill(o) {
       <tr><td class="lb">เลขประจำตัวผู้เสียภาษี</td><td>${esc(o.customerTaxId || '') || '&nbsp;'}</td><td class="lb" style="width:60px">โทร</td><td style="width:150px">${esc(o.phone || '')}</td></tr>
     </table>
     <table class="items">
-      <thead><tr><th style="width:44px">ลำดับ</th><th>รายการ</th><th style="width:64px">จำนวน</th><th style="width:60px">หน่วย</th><th style="width:96px">ราคา/หน่วย</th><th style="width:110px">จำนวนเงิน</th></tr></thead>
+      <thead><tr><th style="width:44px">ลำดับ</th><th>รายการ</th><th style="width:64px">จำนวน</th><th style="width:60px">หน่วย</th><th style="width:104px">ราคา/หน่วย (บาท)</th><th style="width:110px">จำนวนเงิน (บาท)</th></tr></thead>
       <tbody>${rows.join('')}</tbody>
     </table>
     <div class="sum">
@@ -673,7 +673,7 @@ function fullBill(o) {
       <table class="tot2">
         <tr><td>รวมเงิน</td><td class="n">${money2(o.subtotal)}</td></tr>
         <tr><td>ส่วนลด</td><td class="n">${money2(o.discount)}</td></tr>
-        <tr class="grand"><td>รวมทั้งสิ้น</td><td class="n">${money2(o.total)}</td></tr>
+        <tr class="grand"><td>รวมทั้งสิ้น</td><td class="n">${money2(o.total)} บาท</td></tr>
       </table>
     </div>
     <div class="pay">ชำระโดย &nbsp; ${ck('เงินสด')} เงินสด &nbsp;&nbsp; ${ck('โอน')} โอนเงิน &nbsp;&nbsp; ${ck('อื่น ๆ')} อื่น ๆ
