@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>สรุปยอดชำระ — Hippomeals</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<style>
+  :root{--bg:#fbf7f2;--card:#fff;--ink:#2b2420;--muted:#7a6e66;--line:#eadfd4;--brand:#c8642a;--brand-d:#a14e1d;--brand-l:#fde7d2;
+    --ok:#2f8a4c;--ok-l:#dff3e5;--info:#2c6aa0;--info-l:#dceafa;--bad:#c0392b;--bad-l:#fbe1de}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'Sarabun',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.5}
+  header{background:var(--brand);color:#fff;padding:18px 16px;text-align:center}
+  header img{width:64px;height:64px;object-fit:contain;background:#fff;border-radius:50%;padding:4px;display:block;margin:0 auto 6px}
+  header h1{margin:0;font-size:20px}
+  header div{font-size:14px;opacity:.9}
+  main{max-width:480px;margin:0 auto;padding:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+  .card h2{font-size:17px;margin:0 0 10px}
+  .muted{color:var(--muted);font-size:14px}
+  table{width:100%;border-collapse:collapse}
+  td{padding:5px 0;vertical-align:top} td.n{text-align:right;white-space:nowrap;padding-left:10px}
+  .items td{border-bottom:1px dashed var(--line)}
+  .sum td{padding:3px 0}
+  .total{display:flex;justify-content:space-between;align-items:baseline;background:var(--brand-l);border-radius:10px;padding:12px 14px;margin-top:10px}
+  .total b{font-size:26px;color:var(--brand-d)}
+  .badge{display:inline-block;font-size:14px;font-weight:600;padding:3px 12px;border-radius:99px}
+  .ok{background:var(--ok-l);color:var(--ok)} .info{background:var(--info-l);color:var(--info)} .bad{background:var(--bad-l);color:var(--bad)}
+  #qr{text-align:center} #qr img{width:230px;height:230px;image-rendering:pixelated}
+  .pp{display:inline-block;background:#113566;color:#fff;font-weight:700;padding:3px 12px;border-radius:6px;font-size:14px;margin-bottom:6px}
+  .btn{display:block;width:100%;border:0;border-radius:12px;padding:14px;font:inherit;font-weight:700;font-size:17px;cursor:pointer;text-align:center}
+  .pri{background:var(--brand);color:#fff} .pri:disabled{opacity:.55}
+  .ghost{background:#fff;border:1.5px solid var(--line);color:var(--ink);margin-top:8px}
+  #preview{display:none;max-width:100%;max-height:340px;margin:10px auto;border-radius:10px;border:1px solid var(--line)}
+  .center{text-align:center}
+  .msg{padding:12px 14px;border-radius:10px;margin-bottom:12px}
+</style>
+</head>
+<body>
+<header>
+  <img src="logo.png" alt="" onerror="this.remove()">
+  <h1 id="shopName">Hippomeals</h1>
+  <div id="shopContact"></div>
+</header>
+<main>
+  <div id="loading" class="card center muted">กำลังโหลดข้อมูลบิล…</div>
+  <div id="err" class="card center" style="display:none"></div>
+  <div id="app" style="display:none">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <h2 style="margin:0">บิลเลขที่ <span id="billId"></span></h2>
+        <span id="state" class="badge"></span>
+      </div>
+      <div class="muted" id="billMeta" style="margin:4px 0 10px"></div>
+      <table class="items"><tbody id="items"></tbody></table>
+      <table class="sum" style="margin-top:8px"><tbody id="sum"></tbody></table>
+      <div class="total"><span>ยอดที่ต้องชำระ</span><b id="total"></b></div>
+    </div>
+
+    <div class="card" id="payCard">
+      <h2>1. โอนเงิน</h2>
+      <div id="qr"></div>
+      <div id="bank" class="center" style="margin-top:8px"></div>
+    </div>
+
+    <div class="card" id="slipCard">
+      <h2>2. แนบสลิปการโอน</h2>
+      <div id="slipMsg"></div>
+      <input type="file" id="file" accept="image/*,application/pdf" style="display:none">
+      <button class="btn ghost" id="pick">📎 เลือกรูปสลิป</button>
+      <img id="preview" alt="">
+      <div id="pdfName" class="center muted" style="display:none;margin:8px 0"></div>
+      <button class="btn pri" id="send" style="margin-top:10px" disabled>ส่งสลิปให้ร้าน</button>
+    </div>
+  </div>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = n => Number(n || 0).toLocaleString('th-TH', {minimumFractionDigits: 0, maximumFractionDigits: 2});
+const thDate = s => { const [y, m, d] = String(s || '').split('-').map(Number); return y && m && d ? new Date(y, m - 1, d).toLocaleDateString('th-TH', {day: 'numeric', month: 'short', year: '2-digit'}) : esc(s || '-'); };
+
+const q = new URLSearchParams(location.search);
+const sid = q.get('s') || '', billId = q.get('b') || '', token = q.get('t') || '';
+const API = /^[\w-]+$/.test(sid) ? `https://script.google.com/macros/s/${sid}/exec` : '';
+let bill = null, upload = null;
+
+async function api(action, data) {
+  const r = await fetch(API, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'},
+    body: JSON.stringify({action, data: {id: billId, token, ...data}})});
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || 'เกิดข้อผิดพลาด');
+  return j.result;
+}
+
+/* ---------- PromptPay QR (มาตรฐาน EMVCo ของ ธปท.) ---------- */
+function crc16(str) {
+  let crc = 0xFFFF;
+  for (const b of new TextEncoder().encode(str)) {
+    crc ^= b << 8;
+    for (let i = 0; i < 8; i++) crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xFFFF : (crc << 1) & 0xFFFF;
+  }
+  return crc.toString(16).toUpperCase().padStart(4, '0');
+}
+const tlv = (id, v) => id + String(v.length).padStart(2, '0') + v;
+function promptpayPayload(target, amount) {
+  const t = String(target).replace(/\D/g, '');
+  let acc;
+  if (t.length === 10 && t[0] === '0') acc = tlv('01', '0066' + t.slice(1));   // เบอร์มือถือ
+  else if (t.length === 13) acc = tlv('02', t);                                // เลขบัตร / เลขนิติบุคคล
+  else if (t.length === 15) acc = tlv('03', t);                                // e-Wallet
+  else return '';
+  let p = tlv('00', '01') + tlv('01', amount > 0 ? '12' : '11') +
+    tlv('29', tlv('00', 'A000000677010111') + acc) + tlv('58', 'TH') + tlv('53', '764');
+  if (amount > 0) p += tlv('54', Number(amount).toFixed(2));
+  p += '6304';
+  return p + crc16(p);
+}
+
+/* ---------- แสดงบิล ---------- */
+function render() {
+  const b = bill, sh = b.shop || {};
+  document.title = `บิล ${b.id} — ${sh.shopName || 'Hippomeals'}`;
+  $('#shopName').textContent = sh.shopName || 'Hippomeals';
+  $('#shopContact').textContent = [sh.shopPhone && 'โทร ' + sh.shopPhone, sh.shopLine && 'LINE ' + sh.shopLine].filter(Boolean).join(' · ');
+  $('#billId').textContent = b.id;
+  $('#billMeta').innerHTML = `ลูกค้า <b>${esc(b.customer)}</b> · สั่ง ${thDate(b.date)}${b.deliveryDate ? ' · ส่ง ' + thDate(b.deliveryDate) : ''}`;
+  $('#items').innerHTML = (b.items || []).map(i => `<tr><td>${esc(i.name)}<div class="muted">${money(i.qty)} ${esc(i.unit || '')} × ${money(i.price)}</div></td><td class="n">${money(i.qty * i.price)}</td></tr>`).join('');
+  const rows = [['รวม', money(b.subtotal)]];
+  if (Number(b.discount)) rows.push(['ส่วนลด', '-' + money(b.discount)]);
+  if (b.shipType) rows.push(['ค่าจัดส่ง', b.shipType === 'free' ? 'ส่งฟรี' : money(b.shipping)]);
+  $('#sum').innerHTML = rows.map(r => `<tr><td>${r[0]}</td><td class="n">${r[1]}</td></tr>`).join('');
+  $('#total').textContent = money(b.total) + ' บาท';
+
+  const st = $('#state');
+  if (b.status === 'ยกเลิก') { st.className = 'badge bad'; st.textContent = 'ยกเลิกแล้ว'; }
+  else if (b.paid) { st.className = 'badge ok'; st.textContent = 'ชำระแล้ว'; }
+  else if (b.slipAt) { st.className = 'badge info'; st.textContent = 'ส่งสลิปแล้ว'; }
+  else { st.className = 'badge bad'; st.textContent = 'รอชำระ'; }
+
+  const closed = b.paid || b.status === 'ยกเลิก';
+  $('#payCard').style.display = closed ? 'none' : '';
+  $('#slipCard').style.display = b.status === 'ยกเลิก' ? 'none' : '';
+  const payload = sh.promptpay ? promptpayPayload(sh.promptpay, Number(b.total)) : '';
+  if (payload && window.qrcode) {
+    const qr = qrcode(0, 'M'); qr.addData(payload); qr.make();
+    $('#qr').innerHTML = `<div class="pp">PromptPay</div><br>${qr.createImgTag(6, 12)}<div class="muted">สแกนด้วยแอปธนาคาร ยอด ${money(b.total)} บาท</div>`;
+  } else $('#qr').innerHTML = '';
+  $('#bank').innerHTML = sh.bank ? esc(sh.bank) : (payload ? '' : '<span class="muted">ติดต่อร้านเพื่อขอเลขบัญชี</span>');
+
+  if (b.paid) $('#slipMsg').innerHTML = '<div class="msg ok">ร้านได้รับเงินเรียบร้อยแล้ว ขอบคุณค่ะ 🙏</div>';
+  else if (b.slipAt) $('#slipMsg').innerHTML = `<div class="msg info">ร้านได้รับสลิปแล้ว (${esc(b.slipAt)}) กำลังตรวจสอบค่ะ<br><span class="muted">ถ้าส่งผิดรูป เลือกรูปใหม่แล้วส่งอีกครั้งได้</span></div>`;
+  else $('#slipMsg').innerHTML = '';
+  $('#pick').style.display = $('#send').style.display = b.paid ? 'none' : '';
+}
+
+/* ---------- เลือกและส่งสลิป ---------- */
+function shrink(file) {
+  // ย่อรูปให้ไม่เกิน 1600px เพื่อส่งเร็ว
+  return new Promise((ok, no) => {
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src);
+      ok({mime: 'image/jpeg', b64: c.toDataURL('image/jpeg', 0.85).split(',')[1], url: c.toDataURL('image/jpeg', 0.85)});
+    };
+    img.onerror = () => no(new Error('เปิดรูปนี้ไม่ได้ ลองเลือกรูปอื่น หรือแคปหน้าจอสลิปแล้วส่งใหม่'));
+    img.src = URL.createObjectURL(file);
+  });
+}
+const readB64 = file => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(file); });
+
+$('#pick').onclick = () => $('#file').click();
+$('#file').onchange = async () => {
+  const f = $('#file').files[0]; if (!f) return;
+  $('#send').disabled = true; $('#preview').style.display = 'none'; $('#pdfName').style.display = 'none';
+  try {
+    if (f.type === 'application/pdf') {
+      if (f.size > 8 * 1024 * 1024) throw new Error('ไฟล์ใหญ่เกิน 8 MB');
+      upload = {mime: f.type, b64: await readB64(f)};
+      $('#pdfName').textContent = '📄 ' + f.name; $('#pdfName').style.display = 'block';
+    } else {
+      upload = await shrink(f);
+      $('#preview').src = upload.url; $('#preview').style.display = 'block';
+    }
+    $('#pick').textContent = '📎 เปลี่ยนรูป';
+    $('#send').disabled = false;
+  } catch (e) { upload = null; alert(e.message); }
+};
+$('#send').onclick = async () => {
+  if (!upload) return;
+  const btn = $('#send'); btn.disabled = true; btn.textContent = 'กำลังส่ง…';
+  try {
+    bill = await api('pubUploadSlip', {mime: upload.mime, b64: upload.b64});
+    upload = null; $('#file').value = ''; $('#preview').style.display = 'none'; $('#pdfName').style.display = 'none';
+    $('#pick').textContent = '📎 เลือกรูปสลิป';
+    render();
+    window.scrollTo({top: $('#slipCard').offsetTop - 10, behavior: 'smooth'});
+  } catch (e) { alert('ส่งไม่สำเร็จ: ' + e.message); btn.disabled = false; }
+  btn.textContent = 'ส่งสลิปให้ร้าน';
+};
+
+/* ---------- เริ่ม ---------- */
+(async () => {
+  const fail = m => { $('#loading').style.display = 'none'; $('#err').style.display = 'block'; $('#err').innerHTML = m; };
+  if (!API || !billId || !token) return fail('ลิงก์ไม่ครบ กรุณาขอลิงก์ใหม่จากร้านค่ะ');
+  try {
+    bill = await api('pubGetBill');
+    $('#loading').style.display = 'none'; $('#app').style.display = 'block';
+    render();
+  } catch (e) { fail(esc(e.message) + '<div class="muted" style="margin-top:6px">ลองเปิดลิงก์ใหม่ หรือติดต่อร้านค่ะ</div>'); }
+})();
+</script>
+</body>
+</html>

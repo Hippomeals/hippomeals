@@ -9,14 +9,15 @@ const SHEETS = {
   Products: ['id', 'name', 'price', 'unit', 'category', 'active'],
   Orders: ['id', 'date', 'customer', 'phone', 'deliveryDate', 'status', 'paid', 'payMethod',
            'subtotal', 'discount', 'total', 'note', 'itemsText', 'itemsJson', 'updatedAt',
-           'customerAddress', 'customerTaxId', 'shipping', 'shipType'],
+           'customerAddress', 'customerTaxId', 'shipping', 'shipType', 'token', 'slipUrl', 'slipAt'],
   Settings: ['key', 'value']
 };
 // คอลัมน์ที่ต้องเก็บเป็นข้อความ (กันเลข 0 หน้าเบอร์โทรหาย และกันวันที่ถูกแปลง)
 const TEXT_COLS = {
   Products: ['id', 'name', 'unit', 'category'],
   Orders: ['id', 'date', 'customer', 'phone', 'deliveryDate', 'status', 'paid', 'payMethod',
-           'note', 'itemsText', 'itemsJson', 'updatedAt', 'customerAddress', 'customerTaxId', 'shipType'],
+           'note', 'itemsText', 'itemsJson', 'updatedAt', 'customerAddress', 'customerTaxId', 'shipType',
+           'token', 'slipUrl', 'slipAt'],
   Settings: ['key', 'value']
 };
 
@@ -33,6 +34,17 @@ function doGet() {
 function doPost(e) {
   try {
     const body = JSON.parse(e.postData.contents || '{}');
+    // คำสั่งสำหรับหน้าลูกค้า (ไม่ใช้ PIN แต่ต้องมีรหัสลับของบิล)
+    if (String(body.action).indexOf('pub') === 0) {
+      ensureSheets_();
+      const lock = LockService.getScriptLock();
+      lock.waitLock(20000);
+      try {
+        return json_({ ok: true, result: handlePublic_(body.action, body.data || {}) });
+      } finally {
+        lock.releaseLock();
+      }
+    }
     if (String(body.pin) !== String(PIN)) return json_({ ok: false, error: 'รหัส PIN ไม่ถูกต้อง' });
     ensureSheets_();
     const lock = LockService.getScriptLock();
@@ -60,17 +72,78 @@ function handle_(action, d) {
       upsert_('Products', d);
       return d;
     case 'deleteProduct': return remove_('Products', d.id);
-    case 'saveOrder':
+    case 'saveOrder': {
       if (!d.id) d.id = newOrderId_(d.date);
+      // เก็บรหัสลิงก์ลูกค้าและสลิปเดิมไว้ ไม่ให้การแก้บิลลบทิ้ง
+      const prev = getRow_('Orders', d.id) || {};
+      d.token = d.token || prev.token || newToken_();
+      if (!d.slipUrl) { d.slipUrl = prev.slipUrl || ''; d.slipAt = prev.slipAt || ''; }
       d.updatedAt = Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd HH:mm');
       upsert_('Orders', d);
       return d;
+    }
     case 'deleteOrder': return remove_('Orders', d.id);
     case 'saveSettings':
       Object.keys(d).forEach(k => upsertSetting_(k, d[k]));
       return readSettings_();
     default: throw new Error('ไม่รู้จักคำสั่ง: ' + action);
   }
+}
+
+/* ---------- หน้าลูกค้า: ดูยอดและแนบสลิป ---------- */
+function handlePublic_(action, d) {
+  const o = getRow_('Orders', d.id);
+  if (!o || !o.token || String(o.token) !== String(d.token || '')) throw new Error('ไม่พบบิลนี้ หรือ ลิงก์ไม่ถูกต้อง');
+  switch (action) {
+    case 'pubGetBill': return publicBill_(o);
+    case 'pubUploadSlip': {
+      if (o.status === 'ยกเลิก') throw new Error('บิลนี้ถูกยกเลิกแล้ว');
+      const mime = String(d.mime || '');
+      if (!/^image\/(jpeg|png|webp|heic|heif)$|^application\/pdf$/.test(mime)) throw new Error('รองรับเฉพาะรูปภาพหรือ PDF');
+      const bytes = Utilities.base64Decode(String(d.b64 || ''));
+      if (!bytes.length || bytes.length > 8 * 1024 * 1024) throw new Error('ไฟล์ใหญ่เกินไป (ไม่เกิน 8 MB)');
+      const stamp = Utilities.formatDate(new Date(), tz_(), 'yyyyMMdd-HHmmss');
+      const ext = mime === 'application/pdf' ? 'pdf' : mime.split('/')[1].replace('jpeg', 'jpg');
+      const file = slipFolder_().createFile(Utilities.newBlob(bytes, mime, o.id + '_' + stamp + '.' + ext));
+      file.setDescription('สลิปโอนเงิน บิล ' + o.id + ' · ' + o.customer + ' · ยอด ' + o.total + ' บาท');
+      o.slipUrl = file.getUrl();
+      o.slipAt = Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd HH:mm');
+      upsert_('Orders', o); // ไม่เปลี่ยนสถานะ "จ่ายแล้ว" อัตโนมัติ ให้ร้านตรวจสลิปก่อน
+      return publicBill_(o);
+    }
+    default: throw new Error('ไม่รู้จักคำสั่ง: ' + action);
+  }
+}
+
+function publicBill_(o) {
+  const st = readSettings_();
+  let items = [];
+  try { items = JSON.parse(o.itemsJson || '[]'); } catch (e) {}
+  return {
+    id: o.id, date: o.date, deliveryDate: o.deliveryDate, customer: o.customer, status: o.status,
+    items: items.map(i => ({ name: i.name, qty: i.qty, price: i.price, unit: i.unit })),
+    subtotal: o.subtotal, discount: o.discount, shipping: o.shipping, shipType: o.shipType, total: o.total,
+    paid: o.paid === true || o.paid === 'จ่ายแล้ว', slipAt: o.slipAt || '',
+    shop: { shopName: st.shopName || 'Hippomeals', shopPhone: st.shopPhone || '', shopLine: st.shopLine || '',
+            bank: st.bank || '', promptpay: st.promptpay || '' }
+  };
+}
+
+function slipFolder_() {
+  const id = readSettings_().slipFolderId;
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
+  const folder = DriveApp.createFolder('HIPPO สลิปโอนเงิน');
+  upsertSetting_('slipFolderId', folder.getId());
+  return folder;
+}
+
+function newToken_() {
+  return Utilities.getUuid().replace(/-/g, '').slice(0, 16);
+}
+
+/** รันครั้งเดียวหลังอัปเดตโค้ด เพื่อกดอนุญาตให้บันทึกสลิปลง Google Drive */
+function authorizeDrive() {
+  slipFolder_();
 }
 
 /* ---------- helpers ---------- */
@@ -126,6 +199,22 @@ function upsert_(name, obj) {
     }
   }
   sh.getRange(sh.getLastRow() + 1, 1, 1, h.length).setValues([row]);
+}
+
+function getRow_(name, id) {
+  if (!id) return null;
+  const sh = sheet_(name);
+  const h = SHEETS[name];
+  const ids = sh.getRange(1, 1, Math.max(sh.getLastRow(), 1), 1).getValues();
+  for (let i = 1; i < ids.length; i++) {
+    if (String(ids[i][0]) === String(id)) {
+      const r = sh.getRange(i + 1, 1, 1, h.length).getValues()[0];
+      const o = {};
+      h.forEach((k, j) => o[k] = cell_(r[j]));
+      return o;
+    }
+  }
+  return null;
 }
 
 function remove_(name, id) {

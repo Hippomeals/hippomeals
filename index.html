@@ -65,6 +65,7 @@
   .s-ส่งแล้ว{background:var(--ok-l);color:var(--ok)}
   .s-ยกเลิก{background:#eee;color:#888}
   .paid{background:var(--ok-l);color:var(--ok)} .unpaid{background:var(--bad-l);color:var(--bad)}
+  .slip{background:var(--info-l);color:var(--info);text-decoration:none}
   .olist .o{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;background:#fff}
   .o .top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .o .id{font-weight:700}
@@ -287,6 +288,7 @@
         <div><label>เบอร์โทร</label><input id="s-shopPhone"></div>
         <div><label>LINE</label><input id="s-shopLine"></div>
         <div><label>ข้อมูลโอนเงิน</label><input id="s-bank" placeholder="เช่น พร้อมเพย์ 08x-xxx-xxxx"></div>
+        <div><label>เลขพร้อมเพย์ (ทำ QR ในลิงก์ลูกค้า)</label><input id="s-promptpay" inputmode="numeric" placeholder="เบอร์มือถือ หรือ เลขบัตร/เลขนิติบุคคล 13 หลัก"></div>
         <div><label>เลขประจำตัวผู้เสียภาษีของร้าน</label><input id="s-shopTaxId" inputmode="numeric"></div>
         <div><label>ชื่อผู้รับเงิน (ลงท้ายใบเสร็จ)</label><input id="s-receiverName"></div>
       </div>
@@ -306,6 +308,7 @@
     </div>
     <div id="receiptArea"></div>
     <div class="row" style="margin-top:12px;justify-content:center">
+      <button class="btn pri" id="b-link">🔗 ลิงก์ให้ลูกค้าโอน</button>
       <button class="btn pri" id="b-image">📷 บันทึกรูป/แชร์</button>
       <button class="btn" id="b-print">🖨️ พิมพ์</button>
       <button class="btn" id="b-close">ปิด</button>
@@ -576,6 +579,7 @@ function renderOrders() {
       <div class="top"><span class="id">${esc(o.id)}</span>
         <span class="badge s-${esc(o.status)}">${esc(o.status)}</span>
         <span class="badge ${o.paid ? 'paid' : 'unpaid'}">${o.paid ? 'จ่ายแล้ว' : 'ยังไม่จ่าย'}</span>
+        ${o.slipUrl ? `<a class="badge slip" href="${esc(o.slipUrl)}" target="_blank" rel="noopener">🧾 ${o.paid ? 'ดูสลิป' : 'สลิปรอตรวจ'}</a>` : ''}
         <span class="sp"></span><span class="amt">${money(o.total)} ฿</span></div>
       <div><b>${esc(o.customer)}</b> ${o.phone ? '· ' + esc(o.phone) : ''} · ส่ง ${thDate(o.deliveryDate)} <span class="muted">(สั่ง ${thDate(o.date)})</span></div>
       <div class="items">${esc(o.items.map(i => i.name + ' ×' + i.qty).join(', '))}${o.note ? ' — ' + esc(o.note) : ''}</div>
@@ -742,6 +746,26 @@ $('#b-print').onclick = () => {
   window.print();
   setTimeout(restore, 1000);
 };
+// ลิงก์สรุปยอดให้ลูกค้า: ดูยอด สแกน QR พร้อมเพย์ และแนบสลิปได้เอง
+$('#b-link').onclick = async () => {
+  const m = String(cfg.url || '').match(/\/macros\/s\/([\w-]+)\/exec/);
+  if (!m) return toast('ต้องเชื่อม Google Sheet ก่อน จึงจะสร้างลิงก์ให้ลูกค้าได้');
+  let o = S.orders.find(x => x.id === $('#billModal').dataset.id); if (!o) return;
+  if (!o.token) {
+    // บิลเก่าที่ยังไม่มีรหัสลิงก์: บันทึกซ้ำให้หลังบ้านสร้างรหัสให้
+    try {
+      const saved = await api('saveOrder', toSheetOrder(o));
+      if (!saved.token) return toast('หลังบ้านยังไม่ได้อัปเดต — ดูวิธีใน README');
+      o.token = saved.token;
+    } catch (e) { return toast('สร้างลิงก์ไม่สำเร็จ: ' + e.message); }
+  }
+  const link = new URL('pay.html', location.href);
+  link.search = new URLSearchParams({s: m[1], b: o.id, t: o.token}).toString();
+  const text = `สรุปยอดบิล ${o.id} (${o.customer})\nยอดชำระ ${money(o.total)} บาท\nโอนและแนบสลิปได้ที่ลิงก์นี้ค่ะ\n${link.href}`;
+  if (navigator.share) { try { await navigator.share({text}); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text); toast('คัดลอกข้อความพร้อมลิงก์แล้ว วางใน LINE ได้เลย'); }
+  catch (e) { prompt('คัดลอกข้อความนี้ส่งให้ลูกค้า', text); }
+};
 $('#b-image').onclick = async () => {
   if (!window.html2canvas) return toast('โหลดตัวทำรูปไม่ได้ ลองพิมพ์เป็น PDF แทน');
   const el = $('#receipt'), tf = el.style.transform;
@@ -834,7 +858,7 @@ function renderReport() {
 }
 
 /* ---------- ตั้งค่า ---------- */
-const SHOP_KEYS = ['shopName', 'shopPhone', 'shopLine', 'bank', 'shopTaxId', 'receiverName', 'shopAddress', 'footer'];
+const SHOP_KEYS = ['shopName', 'shopPhone', 'shopLine', 'bank', 'promptpay', 'shopTaxId', 'receiverName', 'shopAddress', 'footer'];
 function renderSettings() {
   $('#s-url').value = cfg.url || ''; $('#s-pin').value = cfg.pin || '';
   SHOP_KEYS.forEach(k => $('#s-' + k).value = S.settings[k] || '');
