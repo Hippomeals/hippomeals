@@ -8,14 +8,15 @@ const PIN = '1234'; // <<< เปลี่ยนเป็นรหัสขอ�
 const SHEETS = {
   Products: ['id', 'name', 'price', 'unit', 'category', 'active'],
   Orders: ['id', 'date', 'customer', 'phone', 'deliveryDate', 'status', 'paid', 'payMethod',
-           'subtotal', 'discount', 'total', 'note', 'itemsText', 'itemsJson', 'updatedAt'],
+           'subtotal', 'discount', 'total', 'note', 'itemsText', 'itemsJson', 'updatedAt',
+           'customerAddress', 'customerTaxId'],
   Settings: ['key', 'value']
 };
 // คอลัมน์ที่ต้องเก็บเป็นข้อความ (กันเลข 0 หน้าเบอร์โทรหาย และกันวันที่ถูกแปลง)
 const TEXT_COLS = {
   Products: ['id', 'name', 'unit', 'category'],
   Orders: ['id', 'date', 'customer', 'phone', 'deliveryDate', 'status', 'paid', 'payMethod',
-           'note', 'itemsText', 'itemsJson', 'updatedAt'],
+           'note', 'itemsText', 'itemsJson', 'updatedAt', 'customerAddress', 'customerTaxId'],
   Settings: ['key', 'value']
 };
 
@@ -85,14 +86,14 @@ function ensureSheets_() {
     const h = SHEETS[name];
     if (!sh) sh = ss.insertSheet(name);
     const first = sh.getRange(1, 1, 1, h.length).getValues()[0];
-    if (first.join('') === '') {
-      TEXT_COLS[name].forEach(k => {
-        const c = h.indexOf(k) + 1;
-        sh.getRange(1, c, sh.getMaxRows(), 1).setNumberFormat('@');
-      });
-      sh.getRange(1, 1, 1, h.length).setValues([h]).setFontWeight('bold').setBackground('#fde7d2');
-      sh.setFrozenRows(1);
-    }
+    // เขียนหัวตารางที่ยังไม่มี (รองรับการเพิ่มคอลัมน์ใหม่ภายหลัง)
+    h.forEach((k, i) => {
+      if (String(first[i]) === k) return;
+      if (first[i] !== '' && first[i] !== undefined) return; // ไม่เขียนทับหัวตารางเดิม
+      if (TEXT_COLS[name].indexOf(k) >= 0) sh.getRange(1, i + 1, sh.getMaxRows(), 1).setNumberFormat('@');
+      sh.getRange(1, i + 1).setValue(k).setFontWeight('bold').setBackground('#fde7d2');
+    });
+    sh.setFrozenRows(1);
   });
 }
 

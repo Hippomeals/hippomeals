@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HIPPO Meals — จัดการร้าน</title>
+<title>Hippomeals — จัดการร้าน</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -80,7 +80,33 @@
   /* modal */
   .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-start;justify-content:center;padding:20px;z-index:20;overflow:auto}
   .modal.on{display:flex}
-  .modal .box{background:#f3eee8;border-radius:14px;padding:16px;max-width:420px;width:100%}
+  .modal .box{background:#f3eee8;border-radius:14px;padding:16px;max-width:800px;width:100%}
+  /* ใบเสร็จแบบเต็ม (บิลเงินสด) */
+  .receipt.inv{width:760px;max-width:none;padding:32px 34px;font-size:14px;line-height:1.5;transform-origin:top left;border:1px solid #ddd}
+  .inv .c{text-align:center} .inv .n{text-align:right}
+  .inv-head{display:flex;justify-content:space-between;gap:20px;border-bottom:2px solid #c8642a;padding-bottom:12px;margin-bottom:12px}
+  .inv .logo{width:104px;height:104px;object-fit:contain;flex:none} .inv .shop{flex:1}
+  .inv .shop-name{font-size:24px;font-weight:700;color:#a14e1d;line-height:1.2;margin-bottom:4px}
+  .inv .doc{text-align:right;min-width:250px}
+  .inv .doc-title{font-size:19px;font-weight:700;border:2px solid #c8642a;color:#a14e1d;padding:4px 12px;border-radius:6px;display:inline-block}
+  .inv .doc-en{font-size:11px;letter-spacing:.5px;color:#888;margin:2px 0 6px}
+  .inv .doc-meta{margin-left:auto;width:auto} .inv .doc-meta td{border:0;padding:1px 0 1px 12px;text-align:right}
+  .inv table.cust{border:1px solid #bbb;margin-bottom:12px} .inv .cust td{border-bottom:1px solid #e6e6e6;padding:5px 8px;vertical-align:top}
+  .inv .cust .lb{color:#666;width:150px;white-space:nowrap;background:#faf6f1}
+  .inv table.items{border:1px solid #999} .inv .items th{background:#fde7d2;color:#5a3a22;text-align:center;border:1px solid #999;padding:6px 4px;font-size:13px}
+  .inv .items td{border-left:1px solid #999;border-right:1px solid #999;border-bottom:1px dotted #ccc;padding:5px 6px}
+  .inv .items tr.blank td{height:29px}
+  .inv .sum{display:flex;gap:16px;margin-top:10px;align-items:stretch}
+  .inv .words{flex:1;background:#faf6f1;border:1px solid #ddd;border-radius:6px;padding:8px 12px;display:flex;flex-direction:column;justify-content:center}
+  .inv .words small{color:#888}
+  .inv .tot2{width:270px} .inv .tot2 td{border:1px solid #bbb;padding:5px 10px}
+  .inv .tot2 .grand td{font-weight:700;font-size:16px;background:#fde7d2}
+  .inv .pay{margin-top:10px}
+  .inv .signs{display:flex;justify-content:flex-end;margin-top:42px;text-align:center}
+  .inv .signs>div{width:250px} .inv .line{border-bottom:1px dotted #333;height:30px;margin-bottom:6px}
+  .inv .sd{color:#555;font-size:13px;margin-top:4px}
+  .inv .foot{text-align:center;color:#888;margin-top:18px;font-size:13px}
+  #receiptArea{overflow:hidden}
   /* receipt */
   .receipt{background:#fff;color:#111;width:100%;max-width:380px;margin:0 auto;padding:20px 18px;font-size:15px;line-height:1.45}
   .receipt .c{text-align:center}
@@ -92,14 +118,18 @@
   @media print{
     body *{visibility:hidden}
     #receiptArea,#receiptArea *{visibility:visible}
-    #receiptArea{position:absolute;left:0;top:0;width:100%}
+    #receiptArea{position:absolute;left:0;top:0;width:100%;height:auto!important}
     .receipt{max-width:none;padding:0}
+    .receipt.inv{transform:none!important;border:0;width:100%;padding:0}
+    @page{size:A5 portrait;margin:8mm}
+    .receipt.inv{font-size:10.5pt} .inv .logo{width:104px;height:104px;object-fit:contain;flex:none} .inv .shop{flex:1}
+  .inv .shop-name{font-size:17pt}
   }
 </style>
 </head>
 <body>
 <header>
-  <h1 id="shopTitle">HIPPO Meals</h1>
+  <h1 id="shopTitle">Hippomeals</h1>
   <span id="sync">กำลังโหลด…</span>
 </header>
 <nav id="nav">
@@ -121,8 +151,10 @@
       <div class="row"><h2 id="formTitle" style="margin:0">ออร์เดอร์ใหม่</h2><span class="sp"></span>
         <button class="btn sm" id="cancelEdit" style="display:none">ยกเลิกการแก้ไข</button></div>
       <div class="grid g2" style="margin-top:12px">
-        <div><label>ชื่อลูกค้า</label><input id="f-customer" placeholder="เช่น คุณแอน"></div>
+        <div><label>ชื่อลูกค้า / บริษัท</label><input id="f-customer" placeholder="เช่น คุณแอน" list="custList" autocomplete="off"><datalist id="custList"></datalist></div>
         <div><label>เบอร์โทร</label><input id="f-phone" inputmode="tel"></div>
+        <div><label>ที่อยู่ลูกค้า (ใส่เมื่อต้องการใบเสร็จเต็ม)</label><textarea id="f-address" style="min-height:44px"></textarea></div>
+        <div><label>เลขประจำตัวผู้เสียภาษีลูกค้า</label><input id="f-taxid" inputmode="numeric" maxlength="20"></div>
         <div><label>วันที่สั่ง</label><input type="date" id="f-date"></div>
         <div><label>วันส่ง/รับของ</label><input type="date" id="f-delivery"></div>
       </div>
@@ -249,6 +281,8 @@
         <div><label>เบอร์โทร</label><input id="s-shopPhone"></div>
         <div><label>LINE</label><input id="s-shopLine"></div>
         <div><label>ข้อมูลโอนเงิน</label><input id="s-bank" placeholder="เช่น พร้อมเพย์ 08x-xxx-xxxx"></div>
+        <div><label>เลขประจำตัวผู้เสียภาษีของร้าน</label><input id="s-shopTaxId" inputmode="numeric"></div>
+        <div><label>ชื่อผู้รับเงิน (ลงท้ายใบเสร็จ)</label><input id="s-receiverName"></div>
       </div>
       <div style="margin-top:10px"><label>ที่อยู่</label><textarea id="s-shopAddress"></textarea></div>
       <div style="margin-top:10px"><label>ข้อความท้ายบิล</label><input id="s-footer" placeholder="ขอบคุณที่อุดหนุนค่ะ"></div>
@@ -260,6 +294,10 @@
 <!-- บิล -->
 <div class="modal" id="billModal">
   <div class="box">
+    <div class="row" style="justify-content:center;margin-bottom:10px">
+      <button class="btn sm" data-bm="full">ใบเสร็จเต็ม (บิลเงินสด)</button>
+      <button class="btn sm" data-bm="slip">แบบย่อ</button>
+    </div>
     <div id="receiptArea"></div>
     <div class="row" style="margin-top:12px;justify-content:center">
       <button class="btn pri" id="b-image">📷 บันทึกรูป/แชร์</button>
@@ -276,7 +314,9 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = n => Number(n || 0).toLocaleString('th-TH', {minimumFractionDigits: 0, maximumFractionDigits: 2});
+const money2 = n => Number(n || 0).toLocaleString('th-TH', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const pad = n => String(n).padStart(2, '0');
+const thDateLong = s => { if (!s) return '-'; const [y, m, d] = String(s).split('-').map(Number); if (!y || !m || !d) return esc(s); return new Date(y, m - 1, d).toLocaleDateString('th-TH', {day: 'numeric', month: 'long', year: 'numeric'}); };
 const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 const today = () => ymd(new Date());
 const addDays = (s, n) => { const [y, m, d] = s.split('-').map(Number); return ymd(new Date(y, m - 1, d + n)); };
@@ -307,7 +347,7 @@ function demoDb() {
       {id: 'P1', name: 'แซนวิชแฮมชีส', price: 35, unit: 'ชิ้น', category: 'แซนวิช', active: 'TRUE'},
       {id: 'P2', name: 'เค้กใบเตย', price: 45, unit: 'ชิ้น', category: 'เค้ก', active: 'TRUE'}
     ],
-    orders: [], settings: {shopName: 'HIPPO Meals', footer: 'ขอบคุณที่อุดหนุนค่ะ'}
+    orders: [], settings: {shopName: 'Hippomeals', footer: 'ขอบคุณที่อุดหนุนค่ะ'}
   };
 }
 async function demoApi(action, d) {
@@ -373,10 +413,10 @@ async function loadAll() {
     toast('โหลดข้อมูลไม่ได้: ' + e.message);
   }
   $('#demoNote').style.display = cfg.url ? 'none' : 'block';
-  $('#shopTitle').textContent = S.settings.shopName || 'HIPPO Meals';
+  $('#shopTitle').textContent = S.settings.shopName || 'Hippomeals';
   renderAll();
 }
-function renderAll() { renderPick(); renderCart(); renderOrders(); renderProducts(); renderReport(); renderSettings(); }
+function renderAll() { renderCustList(); renderPick(); renderCart(); renderOrders(); renderProducts(); renderReport(); renderSettings(); }
 
 /* ---------- tabs ---------- */
 $$('#nav button').forEach(b => b.onclick = () => {
@@ -392,7 +432,7 @@ $('#o-status').innerHTML += STATUSES.map(s => `<option>${s}</option>`).join('');
 
 function resetForm() {
   editingId = null; cart = [];
-  $('#f-customer').value = ''; $('#f-phone').value = '';
+  $('#f-customer').value = ''; $('#f-phone').value = ''; $('#f-address').value = ''; $('#f-taxid').value = '';
   $('#f-date').value = today(); $('#f-delivery').value = today();
   $('#f-status').value = 'รอทำ'; $('#f-discount').value = 0;
   $('#f-paid').value = '0'; $('#f-paymethod').value = 'โอน'; $('#f-note').value = '';
@@ -450,6 +490,7 @@ $('#saveOrder').onclick = async () => {
   if (!$('#f-customer').value.trim()) { $('#f-customer').focus(); return toast('ใส่ชื่อลูกค้าก่อน'); }
   const t = calc();
   const o = {id: editingId || '', date: $('#f-date').value || today(), customer: $('#f-customer').value.trim(), phone: $('#f-phone').value.trim(),
+    customerAddress: $('#f-address').value.trim(), customerTaxId: $('#f-taxid').value.trim(),
     deliveryDate: $('#f-delivery').value, status: $('#f-status').value, paid: $('#f-paid').value === '1', payMethod: $('#f-paymethod').value,
     subtotal: t.subtotal, discount: t.discount, total: t.total, note: $('#f-note').value.trim(), items};
   const btn = $('#saveOrder'); btn.disabled = true; btn.textContent = 'กำลังบันทึก…';
@@ -459,18 +500,33 @@ $('#saveOrder').onclick = async () => {
     const i = S.orders.findIndex(x => x.id === saved.id);
     i >= 0 ? S.orders[i] = saved : S.orders.push(saved);
     toast('บันทึกแล้ว ' + saved.id);
-    resetForm(); renderOrders(); renderReport();
+    resetForm(); renderOrders(); renderReport(); renderCustList();
     showBill(saved);
   } catch (e) { toast('บันทึกไม่สำเร็จ: ' + e.message); }
   btn.disabled = false; btn.textContent = editingId ? 'บันทึกการแก้ไข' : 'บันทึกและออกบิล';
 };
 $('#cancelEdit').onclick = resetForm;
 
+// ลูกค้าเก่า: พิมพ์ชื่อแล้วเติมเบอร์ ที่อยู่ เลขผู้เสียภาษี จากออร์เดอร์ล่าสุดให้อัตโนมัติ
+function lastCustomer(name) {
+  return S.orders.filter(o => o.customer === name).sort((a, b) => b.id.localeCompare(a.id))[0];
+}
+function renderCustList() {
+  $('#custList').innerHTML = [...new Set(S.orders.map(o => o.customer).filter(Boolean))].map(n => `<option value="${esc(n)}">`).join('');
+}
+$('#f-customer').onchange = () => {
+  const c = lastCustomer($('#f-customer').value.trim()); if (!c) return;
+  if (!$('#f-phone').value) $('#f-phone').value = c.phone || '';
+  if (!$('#f-address').value) $('#f-address').value = c.customerAddress || '';
+  if (!$('#f-taxid').value) $('#f-taxid').value = c.customerTaxId || '';
+};
+
 function editOrder(id) {
   const o = S.orders.find(x => x.id === id); if (!o) return;
   editingId = o.id;
   cart = o.items.map(it => ({...it, pid: (S.products.find(p => p.name === it.name) || {}).id || '', custom: !S.products.some(p => p.name === it.name)}));
   $('#f-customer').value = o.customer || ''; $('#f-phone').value = o.phone || '';
+  $('#f-address').value = o.customerAddress || ''; $('#f-taxid').value = o.customerTaxId || '';
   $('#f-date').value = o.date; $('#f-delivery').value = o.deliveryDate;
   $('#f-status').value = o.status; $('#f-discount').value = o.discount;
   $('#f-paid').value = o.paid ? '1' : '0'; $('#f-paymethod').value = o.payMethod || 'โอน'; $('#f-note').value = o.note || '';
@@ -540,10 +596,99 @@ $$('[data-oq]').forEach(b => b.onclick = () => {
 });
 
 /* ---------- บิล ---------- */
-function showBill(o) {
+// แปลงตัวเลขเป็นคำอ่านภาษาไทย (บาท/สตางค์)
+function bahtText(num) {
+  num = Math.round(Number(num || 0) * 100) / 100;
+  const D = ['', 'หนึ่ง', 'สอง', 'สาม', 'สี่', 'ห้า', 'หก', 'เจ็ด', 'แปด', 'เก้า'];
+  const P = ['', 'สิบ', 'ร้อย', 'พัน', 'หมื่น', 'แสน'];
+  const read = n => {
+    if (n === 0) return '';
+    if (n >= 1000000) return read(Math.floor(n / 1000000)) + 'ล้าน' + read(n % 1000000);
+    const s = String(n); let out = '';
+    for (let i = 0; i < s.length; i++) {
+      const d = +s[i], pos = s.length - i - 1;
+      if (d === 0) continue;
+      if (pos === 1 && d === 1) out += 'สิบ';
+      else if (pos === 1 && d === 2) out += 'ยี่สิบ';
+      else if (pos === 0 && d === 1 && s.length > 1) out += 'เอ็ด';
+      else out += D[d] + P[pos];
+    }
+    return out;
+  };
+  const baht = Math.floor(num), satang = Math.round((num - baht) * 100);
+  if (baht === 0 && satang === 0) return 'ศูนย์บาทถ้วน';
+  return (baht ? read(baht) + 'บาท' : '') + (satang ? read(satang) + 'สตางค์' : 'ถ้วน');
+}
+
+let billMode = 'full';
+let billOrder = null;
+function showBill(o, mode) {
+  billOrder = o; if (mode) billMode = mode;
+  $$('[data-bm]').forEach(b => b.classList.toggle('pri', b.dataset.bm === billMode));
+  $('#receiptArea').innerHTML = billMode === 'full' ? fullBill(o) : slipBill(o);
+  $('#billModal').dataset.id = o.id;
+  $('#billModal').classList.add('on');
+  fitBill();
+}
+function fitBill() {
+  const inv = $('#receipt'), wrap = $('#receiptArea');
+  if (!inv || !inv.classList.contains('inv')) { wrap.style.height = ''; if (inv) inv.style.transform = ''; return; }
+  const s = Math.min(1, wrap.clientWidth / inv.offsetWidth);
+  inv.style.transform = s < 1 ? `scale(${s})` : '';
+  wrap.style.height = s < 1 ? inv.offsetHeight * s + 'px' : '';
+}
+window.addEventListener('resize', () => $('#billModal').classList.contains('on') && fitBill());
+
+function fullBill(o) {
   const st = S.settings;
-  $('#receiptArea').innerHTML = `<div class="receipt" id="receipt">
-    <div class="c"><h3>${esc(st.shopName || 'HIPPO Meals')}</h3>
+  const rows = o.items.map((i, n) => `<tr><td class="c">${n + 1}</td><td>${esc(i.name)}</td><td class="c">${money(i.qty)}</td><td class="c">${esc(i.unit || '')}</td><td class="n">${money2(i.price)}</td><td class="n">${money2(i.qty * i.price)}</td></tr>`);
+  for (let k = rows.length; k < 8; k++) rows.push('<tr class="blank"><td></td><td></td><td></td><td></td><td></td><td></td></tr>');
+  const ck = m => (o.payMethod || 'โอน') === m ? '☑' : '☐';
+  return `<div class="receipt inv" id="receipt">
+    <div class="inv-head">
+      <img class="logo" src="logo.png" alt="" onerror="this.remove()">
+      <div class="shop">
+        <div class="shop-name">${esc(st.shopName || 'Hippomeals')}</div>
+        ${st.shopAddress ? `<div>${esc(st.shopAddress).replace(/\n/g, '<br>')}</div>` : ''}
+        ${st.shopPhone || st.shopLine ? `<div>${st.shopPhone ? 'โทร ' + esc(st.shopPhone) : ''}${st.shopPhone && st.shopLine ? ' · ' : ''}${st.shopLine ? 'LINE ' + esc(st.shopLine) : ''}</div>` : ''}
+        ${st.shopTaxId ? `<div>เลขประจำตัวผู้เสียภาษี <b>${esc(st.shopTaxId)}</b></div>` : ''}
+      </div>
+      <div class="doc">
+        <div class="doc-title">${o.paid ? 'บิลเงินสด / ใบเสร็จรับเงิน' : 'ใบแจ้งยอด / ใบส่งของ'}</div>
+        <div class="doc-en">${o.paid ? 'CASH SALE / RECEIPT' : 'INVOICE / DELIVERY NOTE'}</div>
+        <table class="doc-meta"><tr><td>เลขที่</td><td><b>${esc(o.id)}</b></td></tr><tr><td>วันที่</td><td>${thDateLong(o.date)}</td></tr></table>
+      </div>
+    </div>
+    <table class="cust">
+      <tr><td class="lb">ชื่อลูกค้า</td><td colspan="3">${esc(o.customer)}</td></tr>
+      <tr><td class="lb">ที่อยู่</td><td colspan="3">${esc(o.customerAddress || '').replace(/\n/g, '<br>') || '&nbsp;'}</td></tr>
+      <tr><td class="lb">เลขประจำตัวผู้เสียภาษี</td><td>${esc(o.customerTaxId || '') || '&nbsp;'}</td><td class="lb" style="width:60px">โทร</td><td style="width:150px">${esc(o.phone || '')}</td></tr>
+    </table>
+    <table class="items">
+      <thead><tr><th style="width:44px">ลำดับ</th><th>รายการ</th><th style="width:64px">จำนวน</th><th style="width:60px">หน่วย</th><th style="width:96px">ราคา/หน่วย</th><th style="width:110px">จำนวนเงิน</th></tr></thead>
+      <tbody>${rows.join('')}</tbody>
+    </table>
+    <div class="sum">
+      <div class="words"><small>จำนวนเงินตัวอักษร</small><b>(${bahtText(o.total)})</b></div>
+      <table class="tot2">
+        <tr><td>รวมเงิน</td><td class="n">${money2(o.subtotal)}</td></tr>
+        <tr><td>ส่วนลด</td><td class="n">${money2(o.discount)}</td></tr>
+        <tr class="grand"><td>รวมทั้งสิ้น</td><td class="n">${money2(o.total)}</td></tr>
+      </table>
+    </div>
+    <div class="pay">ชำระโดย &nbsp; ${ck('เงินสด')} เงินสด &nbsp;&nbsp; ${ck('โอน')} โอนเงิน &nbsp;&nbsp; ${ck('อื่น ๆ')} อื่น ๆ
+      ${!o.paid && st.bank ? `<span style="float:right">${esc(st.bank)}</span>` : ''}</div>
+    ${o.note ? `<div class="pay">หมายเหตุ: ${esc(o.note)}</div>` : ''}
+    <div class="signs">
+      <div><div class="line"></div>ผู้รับเงิน${st.receiverName ? `<div>(${esc(st.receiverName)})</div>` : ''}<div class="sd">วันที่ ${o.paid ? thDateLong(o.date) : '......../......../........'}</div></div>
+    </div>
+    ${st.footer ? `<div class="foot">${esc(st.footer)}</div>` : ''}
+  </div>`;
+}
+function slipBill(o) {
+  const st = S.settings;
+  return `<div class="receipt" id="receipt">
+    <div class="c"><h3>${esc(st.shopName || 'Hippomeals')}</h3>
       ${st.shopAddress ? `<div>${esc(st.shopAddress).replace(/\n/g, '<br>')}</div>` : ''}
       ${st.shopPhone || st.shopLine ? `<div>${st.shopPhone ? 'โทร ' + esc(st.shopPhone) : ''} ${st.shopLine ? ' LINE ' + esc(st.shopLine) : ''}</div>` : ''}
       <div style="margin-top:6px;font-weight:700">${o.paid ? 'ใบเสร็จรับเงิน' : 'ใบแจ้งยอด / บิล'}</div></div>
@@ -564,15 +709,17 @@ function showBill(o) {
     ${o.note ? `<div class="dash"></div><div>หมายเหตุ: ${esc(o.note)}</div>` : ''}
     <div class="dash"></div>
     <div class="c">${esc(st.footer || 'ขอบคุณที่อุดหนุนค่ะ')}</div></div>`;
-  $('#billModal').dataset.id = o.id;
-  $('#billModal').classList.add('on');
 }
+$$('[data-bm]').forEach(b => b.onclick = () => billOrder && showBill(billOrder, b.dataset.bm));
 $('#b-close').onclick = () => $('#billModal').classList.remove('on');
 $('#billModal').onclick = e => { if (e.target.id === 'billModal') $('#billModal').classList.remove('on'); };
 $('#b-print').onclick = () => window.print();
 $('#b-image').onclick = async () => {
   if (!window.html2canvas) return toast('โหลดตัวทำรูปไม่ได้ ลองพิมพ์เป็น PDF แทน');
-  const canvas = await html2canvas($('#receipt'), {scale: 2, backgroundColor: '#ffffff'});
+  const el = $('#receipt'), tf = el.style.transform;
+  el.style.transform = '';
+  const canvas = await html2canvas(el, {scale: 2, backgroundColor: '#ffffff'});
+  el.style.transform = tf;
   const name = 'บิล-' + $('#billModal').dataset.id + '.png';
   canvas.toBlob(async blob => {
     const file = new File([blob], name, {type: 'image/png'});
@@ -659,7 +806,7 @@ function renderReport() {
 }
 
 /* ---------- ตั้งค่า ---------- */
-const SHOP_KEYS = ['shopName', 'shopPhone', 'shopLine', 'bank', 'shopAddress', 'footer'];
+const SHOP_KEYS = ['shopName', 'shopPhone', 'shopLine', 'bank', 'shopTaxId', 'receiverName', 'shopAddress', 'footer'];
 function renderSettings() {
   $('#s-url').value = cfg.url || ''; $('#s-pin').value = cfg.pin || '';
   SHOP_KEYS.forEach(k => $('#s-' + k).value = S.settings[k] || '');
@@ -674,7 +821,7 @@ $('#s-connect').onclick = async () => {
 $('#s-disconnect').onclick = () => { if (!confirm('เลิกเชื่อม Google Sheet บนเครื่องนี้? (ข้อมูลใน Sheet ไม่หาย)')) return; cfg = {url: '', pin: ''}; lsSet('hm_cfg', cfg); loadAll(); };
 $('#s-saveShop').onclick = async () => {
   const d = {}; SHOP_KEYS.forEach(k => d[k] = $('#s-' + k).value.trim());
-  try { S.settings = await api('saveSettings', d); $('#shopTitle').textContent = S.settings.shopName || 'HIPPO Meals'; toast('บันทึกข้อมูลร้านแล้ว'); }
+  try { S.settings = await api('saveSettings', d); $('#shopTitle').textContent = S.settings.shopName || 'Hippomeals'; toast('บันทึกข้อมูลร้านแล้ว'); }
   catch (e) { toast('บันทึกไม่สำเร็จ: ' + e.message); }
 };
 
