@@ -733,7 +733,15 @@ function slipBill(o) {
 $$('[data-bm]').forEach(b => b.onclick = () => billOrder && showBill(billOrder, b.dataset.bm));
 $('#b-close').onclick = () => $('#billModal').classList.remove('on');
 $('#billModal').onclick = e => { if (e.target.id === 'billModal') $('#billModal').classList.remove('on'); };
-$('#b-print').onclick = () => window.print();
+$('#b-print').onclick = () => {
+  // ชื่อไฟล์ PDF ตอน "บันทึกเป็น PDF" = เลขที่บิล (Chrome ใช้ document.title เป็นชื่อไฟล์)
+  const oldTitle = document.title;
+  const restore = () => { document.title = oldTitle; window.removeEventListener('afterprint', restore); };
+  document.title = $('#billModal').dataset.id || oldTitle;
+  window.addEventListener('afterprint', restore);
+  window.print();
+  setTimeout(restore, 1000);
+};
 $('#b-image').onclick = async () => {
   if (!window.html2canvas) return toast('โหลดตัวทำรูปไม่ได้ ลองพิมพ์เป็น PDF แทน');
   const el = $('#receipt'), tf = el.style.transform;
